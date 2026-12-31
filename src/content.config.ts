@@ -25,6 +25,7 @@ const news = defineCollection({
     endDate: z.coerce.date().optional(),
     expiresAt: z.coerce.date().optional(),
     preview: z.string().optional(),
+    image: z.object({ src: z.string(), alt: z.string() }).optional(),
     type: z.enum(['news', 'event']).default('news'),
     location: z.string().optional(),
     time: z.string().optional(),

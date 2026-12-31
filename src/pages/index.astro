@@ -1,6 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { getCollection, render } from 'astro:content';
+import { getCollection, getEntry, render } from 'astro:content';
+import { withBasePath } from '../lib/site';
+
+const greeting = (await getEntry('news', '2026/12/001-neujahrsgruss-2027'))?.data;
 
 const pages = await getCollection('pages');
 const page = pages.find(p => p.id === 'index');
@@ -13,5 +16,81 @@ const { Content } = await render(page);
 ---
 
 <BaseLayout title={page.data.title}>
+  {greeting?.image && greeting.expiresAt && (
+    <dialog id="new-year" aria-label={greeting.title}
+      data-start={greeting.date.toISOString().slice(0, 10)}
+      data-end={greeting.expiresAt.toISOString().slice(0, 10)}>
+      <img data-src={withBasePath(import.meta.env.BASE_URL, greeting.image.src)} alt={greeting.image.alt} />
+      <form method="dialog"><button aria-label="Schließen">×</button></form>
+    </dialog>
+  )}
   <Content />
 </BaseLayout>
+
+<script>
+  async function showGreeting() {
+    const dialog = document.querySelector<HTMLDialogElement>('#new-year');
+    const image = dialog?.querySelector('img');
+    if (!dialog || !image) return;
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format();
+    const { start, end } = dialog.dataset;
+    if (!start || !end || today < start || today > end) return;
+
+    const key = 'greeting-' + start;
+    try {
+      if (sessionStorage.getItem(key)) return;
+    } catch { /* Storage may be disabled. */ }
+
+    image.src = image.dataset.src!;
+    try {
+      await image.decode();
+    } catch { return; }
+    dialog.showModal();
+    try {
+      sessionStorage.setItem(key, 'seen');
+    } catch { /* Still show the greeting without storage. */ }
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
+    });
+    const timer = window.setTimeout(async () => {
+      dialog.classList.add('closing');
+      await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+      dialog.close();
+    }, 8500);
+    dialog.addEventListener('close', () => clearTimeout(timer), { once: true });
+  }
+  showGreeting();
+</script>
+
+<style>
+  dialog {
+    width: min(90vw, 82dvh, 38rem);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 1rem;
+    box-shadow: 0 1rem 4rem #0005;
+  }
+  dialog::backdrop { background: rgb(12 22 17 / 65%); }
+  img { display: block; width: 100%; height: auto; }
+  button {
+    position: absolute;
+    top: .5rem;
+    right: .5rem;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #19291f;
+    color: white;
+    font: 1.8rem/1 sans-serif;
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[open], dialog[open]::backdrop { animation: appear .5s ease-out; }
+    dialog.closing, dialog.closing::backdrop { animation: disappear .45s ease-in forwards; }
+  }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes disappear { to { opacity: 0; } }
+</style>
